@@ -1,0 +1,64 @@
+services:
+  db:
+    image: postgres:16-alpine
+    env_file:
+      - .env
+    environment:
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: ${DB_NAME}
+    volumes:
+      - tact-db-data:/var/lib/postgresql/data
+    networks:
+      - internal
+
+  backend:
+    build:
+      context: ./back
+      dockerfile: Dockerfile
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3001
+      PASSWORD: ${PASSWORD}
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS}
+    depends_on:
+      - db
+    networks:
+      - web
+      - internal
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tact-backend.rule=Host(`tact-api.nowapi.fr`)"
+      - "traefik.http.routers.tact-backend.entrypoints=websecure"
+      - "traefik.http.routers.tact-backend.tls=true"
+      - "traefik.http.services.tact-backend.loadbalancer.server.port=3001"
+
+  frontend:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    networks:
+      - web
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.tact-frontend.rule=Host(`tact.nowapi.fr`)"
+      - "traefik.http.routers.tact-frontend.entrypoints=websecure"
+      - "traefik.http.routers.tact-frontend.tls=true"
+      - "traefik.http.services.tact-frontend.loadbalancer.server.port=80"
+
+volumes:
+  tact-db-data:
+
+networks:
+  web:
+    external: true
+    name: web
+  internal:
+    driver: bridge

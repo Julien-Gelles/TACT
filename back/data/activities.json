@@ -1,0 +1,37 @@
+[
+  {
+    "id": "1",
+    "title": "Randonnée",
+    "description": "Balade en nature avec paysages.",
+    "image": "",
+    "link": "https://example.com/rando"
+  },
+  {
+    "id": "2",
+    "title": "Escape game",
+    "description": "Jeu d'évasion en équipe.",
+    "image": "",
+    "link": "https://example.com/escape"
+  },
+  {
+    "id": "3",
+    "title": "Labyrinthe",
+    "description": "Résolution de labyrinthe.",
+    "image": "",
+    "link": "https://example.com/labyrinth"
+  },
+  {
+    "id": "4",
+    "title": "Puzzle",
+    "description": "Résolution de puzzle.",
+    "image": "",
+    "link": "https://example.com/puzzle"
+  },
+  {
+    "id": "5",
+    "title": "Course à pied",
+    "description": "Course à pied.",
+    "image": "",
+    "link": "https://example.com/race"
+  }
+]
