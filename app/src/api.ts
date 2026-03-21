@@ -63,6 +63,10 @@ export interface Activity {
   description: string;
   image?: string;
   link?: string;
+  /** Effectif prévu : minimum (toujours défini côté serveur pour les nouvelles fiches). */
+  minPeople?: number;
+  /** Si défini et différent de minPeople, plage min–max. */
+  maxPeople?: number | null;
 }
 
 export type ActivityRequest = {
@@ -71,6 +75,8 @@ export type ActivityRequest = {
   description: string;
   link: string;
   image: string;
+  minPeople: number;
+  maxPeople: number | null;
   createdAt: string;
 };
 
@@ -95,6 +101,9 @@ export async function postMyActivityRequest(payload: {
   description: string;
   link?: string;
   image?: string;
+  /** Si omis ou vide côté serveur : 1 (affichage masqué dans l’UI). */
+  minPeople?: number;
+  maxPeople?: number | null;
 }) {
   const res = await fetch(`${API_BASE}/activity-requests`, {
     method: "POST",
@@ -254,6 +263,8 @@ export type AdminActivityRequest = {
   description: string;
   link: string;
   image: string;
+  minPeople: number;
+  maxPeople: number | null;
   createdAt: string;
 };
 

@@ -2,7 +2,15 @@ import { useEffect, useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import toast from "react-hot-toast";
 import styled from "styled-components";
-import { deleteAccount, isAdminUser, logout, putAccount, setAdminFlag } from "./api";
+import {
+  deleteAccount,
+  getAdminActivityRequests,
+  isAdminUser,
+  isAuthenticated,
+  logout,
+  putAccount,
+  setAdminFlag,
+} from "./api";
 import { formControlBase } from "./styles/formTheme";
 import { ChoicesSidebar } from "./components/ChoicesSidebar";
 import { useIsPortrait } from "./hooks/useIsPortrait";
@@ -60,6 +68,9 @@ const StyledNavLink = styled(NavLink)`
   padding: 0.25rem 0.55rem;
   border-radius: 8px;
   border: 1px solid transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
   &:hover {
     color: #535bf2;
     border-color: rgba(100, 108, 255, 0.35);
@@ -69,6 +80,21 @@ const StyledNavLink = styled(NavLink)`
     background: rgba(83, 91, 242, 0.28);
     border-color: rgba(100, 108, 255, 0.65);
   }
+`;
+const NavBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 999px;
+  border: 1px solid #e57373;
+  background: rgba(229, 115, 115, 0.18);
+  color: #ffc1c1;
 `;
 const UserBtn = styled.button`
   width: 2.1rem;
@@ -95,10 +121,14 @@ const LeftSlot = styled.div`
 `;
 const BodyLayout = styled.div<{ $portrait: boolean }>`
   display: grid;
-  grid-template-columns: ${(p) => (p.$portrait ? "1fr" : "minmax(260px, 320px) 1fr")};
+  grid-template-columns: ${(p) =>
+    p.$portrait ? "minmax(0, 1fr)" : "minmax(260px, 320px) minmax(0, 1fr)"};
   gap: 1.25rem;
   align-items: start;
   height: calc(100vh - 2rem);
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 `;
 const DesktopSidebar = styled(ChoicesSidebar)``;
 const DrawerBackdrop = styled.div`
@@ -346,7 +376,12 @@ const Content = styled.main`
 const PageScroll = styled.div`
   flex: 1;
   min-height: 0;
+  /* Évite que le min-content (ex. liste de votants) élargisse la colonne principale */
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
 `;
 
@@ -369,6 +404,7 @@ export const Layout = () => {
   const [accountPanelView, setAccountPanelView] = useState<"profile" | "deleteConfirm">("profile");
   const [deleteAccountPending, setDeleteAccountPending] = useState(false);
   const [showAdminNav, setShowAdminNav] = useState(() => isAdminUser());
+  const [adminPendingRequestsCount, setAdminPendingRequestsCount] = useState(0);
   const nameInitial = (currentName.trim()[0] || "?").toUpperCase();
   const useDrawerSidebar = isPortrait || windowWidth < 900;
   const storedPassword = localStorage.getItem("tact_password") || "";
@@ -400,6 +436,37 @@ export const Layout = () => {
     setIsChoicesDrawerOpen(false);
     setIsAccountPanelOpen(false);
   }, [location.pathname]);
+
+  /** Reprend le flag admin depuis le storage (ex. après login) pour que le badge se charge sans passer par la page Admin. */
+  useEffect(() => {
+    setShowAdminNav(isAdminUser());
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!isAuthenticated() || !isAdminUser()) {
+      setAdminPendingRequestsCount(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      getAdminActivityRequests()
+        .then((data) => {
+          if (!cancelled) setAdminPendingRequestsCount(data.requests?.length ?? 0);
+        })
+        .catch(() => {
+          if (!cancelled) setAdminPendingRequestsCount(0);
+        });
+    };
+    refresh();
+    const onUpdated = () => refresh();
+    window.addEventListener("admin:pending-requests-updated", onUpdated);
+    window.addEventListener("activity-requests:updated", onUpdated);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("admin:pending-requests-updated", onUpdated);
+      window.removeEventListener("activity-requests:updated", onUpdated);
+    };
+  }, [location.pathname, showAdminNav]);
 
   useEffect(() => {
     if (!isAccountPanelOpen) {
@@ -478,7 +545,14 @@ export const Layout = () => {
             </StyledNavLink>
             <StyledNavLink to="/classement">Classement</StyledNavLink>
             <StyledNavLink to="/dispos">Disponibilités</StyledNavLink>
-            {showAdminNav && <StyledNavLink to="/admin">Admin</StyledNavLink>}
+            {showAdminNav && (
+              <StyledNavLink to="/admin">
+                Admin
+                {adminPendingRequestsCount > 0 && (
+                  <NavBadge aria-hidden>{adminPendingRequestsCount}</NavBadge>
+                )}
+              </StyledNavLink>
+            )}
           </Nav>
         </Header>
         <PageScroll>

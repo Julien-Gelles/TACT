@@ -17,6 +17,7 @@ import {
   type AdminActivityRequest,
   type AdminUserRow,
 } from "../api";
+import { formatActivityPeopleLabel } from "../utils/activityPeople";
 
 /** Limite par fichier image (alignée avec le serveur). */
 const MAX_ACTIVITY_IMAGE_BYTES = 2 * 1024 * 1024;
@@ -103,6 +104,8 @@ function activitiesDraftSnapshot(list: Activity[]): string {
       title: a.title ?? "",
       description: a.description ?? "",
       link: a.link ?? "",
+      minPeople: a.minPeople ?? 1,
+      maxPeople: a.maxPeople ?? null,
     }))
     .sort((a, b) => a.id.localeCompare(b.id));
   return JSON.stringify(normalized);
@@ -115,6 +118,8 @@ function singleActivitySnapshot(a: Activity): string {
     title: a.title ?? "",
     description: a.description ?? "",
     link: a.link ?? "",
+    minPeople: a.minPeople ?? 1,
+    maxPeople: a.maxPeople ?? null,
   });
 }
 
@@ -201,7 +206,7 @@ const Table = styled.table`
   width: 100%;
   border-collapse: collapse;
   font-size: 0.85rem;
-  min-width: 760px;
+  min-width: 880px;
 `;
 const Th = styled.th`
   text-align: left;
@@ -326,8 +331,58 @@ const PendingRow = styled.tr`
 const PendingText = styled.span`
   color: rgba(255, 255, 255, 0.62);
 `;
-const SectionSpacer = styled.div`
-  margin-top: 2rem;
+const TabRow = styled.div`
+  display: flex;
+  margin: 1rem 0 1.25rem;
+  border-radius: 10px;
+  padding: 3px;
+  background: #252525;
+  border: 1px solid #444;
+`;
+
+const TabBtn = styled.button<{ $active: boolean }>`
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.9rem;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+  ${(p) =>
+    p.$active
+      ? `
+    background: #535bf2;
+    color: #fff;
+  `
+      : `
+    background: transparent;
+    color: rgba(255, 255, 255, 0.65);
+    &:hover {
+      color: rgba(255, 255, 255, 0.9);
+    }
+  `}
+`;
+
+const TabBadge = styled.span`
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.35rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+  border-radius: 999px;
+  border: 1px solid #e57373;
+  background: rgba(229, 115, 115, 0.18);
+  color: #ffc1c1;
 `;
 const ImagePicker = styled.label`
   display: inline-flex;
@@ -411,11 +466,42 @@ const AddRowBtn = styled.button`
   }
 `;
 
+const AdminPeopleCell = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-items: flex-start;
+  max-width: 12rem;
+`;
+const AdminPeopleRow = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+`;
+const AdminNumInput = styled(TextInput)`
+  width: 3.5rem;
+  padding: 0.3rem 0.35rem;
+  font-size: 0.82rem;
+`;
+const AdminCheckLabel = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  user-select: none;
+`;
+
 const ACTIVITY_TITLE_MAX = 50;
 const ACTIVITY_DESCRIPTION_MAX = 300;
 const ACTIVITY_LINK_MAX = 100;
 
+type AdminTabId = "users" | "activities" | "requests";
+
 export const Admin = () => {
+  const [tab, setTab] = useState<AdminTabId>("users");
   const [baselineUsers, setBaselineUsers] = useState<AdminUserRow[]>([]);
   const [draftUsers, setDraftUsers] = useState<AdminUserRow[]>([]);
   const [baselineActivities, setBaselineActivities] = useState<Activity[]>([]);
@@ -445,6 +531,7 @@ export const Admin = () => {
     setDraftActivities(cloneActivities(ac));
     setActivitiesDirty(false);
     setActivityRequests(requests);
+    window.dispatchEvent(new Event("admin:pending-requests-updated"));
   }, []);
 
   useEffect(() => {
@@ -609,7 +696,10 @@ export const Admin = () => {
     setActivitiesDirty(true);
   };
   const addActivityDraft = () => {
-    setDraftActivities((prev) => [...prev, { id: makeActivityId(), image: "", title: "", description: "", link: "" }]);
+    setDraftActivities((prev) => [
+      ...prev,
+      { id: makeActivityId(), image: "", title: "", description: "", link: "", minPeople: 1 },
+    ]);
     setActivityAddedTick((x) => x + 1);
     setActivitiesDirty(true);
   };
@@ -683,10 +773,49 @@ export const Admin = () => {
       .map((a) => ({ activity: a, pendingDelete: true })),
   ];
 
+  const pendingRequestsCount = activityRequests.length;
+
   return (
     <Wrap>
+      <h1 style={{ margin: 0 }}>Administration</h1>
+
+      <TabRow role="tablist" aria-label="Sections administration">
+        <TabBtn
+          type="button"
+          role="tab"
+          aria-selected={tab === "users"}
+          $active={tab === "users"}
+          onClick={() => setTab("users")}
+        >
+          Utilisateurs
+        </TabBtn>
+        <TabBtn
+          type="button"
+          role="tab"
+          aria-selected={tab === "activities"}
+          $active={tab === "activities"}
+          onClick={() => setTab("activities")}
+        >
+          Activités
+        </TabBtn>
+        <TabBtn
+          type="button"
+          role="tab"
+          aria-selected={tab === "requests"}
+          $active={tab === "requests"}
+          onClick={() => setTab("requests")}
+        >
+          Demandes
+          {pendingRequestsCount > 0 && (
+            <TabBadge aria-hidden>{pendingRequestsCount}</TabBadge>
+          )}
+        </TabBtn>
+      </TabRow>
+
+      {tab === "users" && (
+        <>
       <SectionTitleRow>
-        <h1 style={{ margin: 0 }}>Administration</h1>
+        <SectionTitle>Utilisateurs</SectionTitle>
         {usersDirty && (
           <TitleActions>
             <ActionBarBtn type="button" disabled={usersBusy} onClick={cancelUsersDraft}>
@@ -941,9 +1070,11 @@ export const Admin = () => {
           </tbody>
         </Table>
       </ScrollTable>
+        </>
+      )}
 
-      <SectionSpacer />
-
+      {tab === "activities" && (
+        <>
       <SectionTitleRow>
         <SectionTitle>Activités</SectionTitle>
         <TitleActions>
@@ -960,8 +1091,8 @@ export const Admin = () => {
         </TitleActions>
       </SectionTitleRow>
       <p>
-        Modification locale des activités (photo, titre, description, lien), puis validation groupée. Formats image:
-        JPEG/PNG/GIF/WebP, taille max 2 Mo.
+        Modification locale des activités (photo, titre, description, lien, effectif), puis validation groupée. Formats
+        image: JPEG/PNG/GIF/WebP, taille max 2 Mo.
       </p>
       <ScrollTable>
         <Table>
@@ -970,6 +1101,7 @@ export const Admin = () => {
               <Th>Photo</Th>
               <Th>Titre</Th>
               <Th>Description</Th>
+              <Th>Personnes</Th>
               <Th>Lien</Th>
               <Th>Action</Th>
             </tr>
@@ -981,6 +1113,8 @@ export const Admin = () => {
               const isActivityRowChanged = !pendingDelete
                 ? !baseActivity || singleActivitySnapshot(baseActivity) !== singleActivitySnapshot(a)
                 : false;
+              const minP = a.minPeople ?? 1;
+              const hasPeopleRange = a.maxPeople != null && a.maxPeople > minP;
               return (
                 <Row key={a.id} id={`activity-row-${a.id}`}>
                   <Td>
@@ -1044,6 +1178,65 @@ export const Admin = () => {
                   </Td>
                   <Td>
                     {pendingDelete ? (
+                      <PendingText>
+                        {formatActivityPeopleLabel(a.minPeople ?? 1, a.maxPeople ?? null) ?? "—"}
+                      </PendingText>
+                    ) : (
+                      <AdminPeopleCell>
+                        <AdminPeopleRow>
+                          <AdminNumInput
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={minP}
+                            onChange={(e) => {
+                              const v = parseInt(e.currentTarget.value, 10);
+                              const nextMin = Number.isInteger(v) ? Math.min(500, Math.max(1, v)) : 1;
+                              const patch: Partial<Activity> = { minPeople: nextMin };
+                              if (a.maxPeople != null && a.maxPeople < nextMin) patch.maxPeople = nextMin;
+                              updateActivityDraft(a.id, patch);
+                            }}
+                            aria-label="Effectif min."
+                          />
+                          <AdminCheckLabel>
+                            <input
+                              type="checkbox"
+                              checked={hasPeopleRange}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  updateActivityDraft(a.id, {
+                                    maxPeople: Math.max(minP + 1, a.maxPeople ?? minP + 1),
+                                  });
+                                } else {
+                                  updateActivityDraft(a.id, { maxPeople: undefined });
+                                }
+                              }}
+                            />
+                            Plage
+                          </AdminCheckLabel>
+                        </AdminPeopleRow>
+                        {hasPeopleRange && (
+                          <AdminPeopleRow>
+                            <span style={{ fontSize: "0.78rem", color: "rgba(255,255,255,0.55)" }}>à</span>
+                            <AdminNumInput
+                              type="number"
+                              min={1}
+                              max={500}
+                              value={a.maxPeople ?? minP + 1}
+                              onChange={(e) => {
+                                const v = parseInt(e.currentTarget.value, 10);
+                                const nextMax = Number.isInteger(v) ? Math.min(500, Math.max(1, v)) : minP + 1;
+                                updateActivityDraft(a.id, { maxPeople: Math.max(minP, nextMax) });
+                              }}
+                              aria-label="Effectif max."
+                            />
+                          </AdminPeopleRow>
+                        )}
+                      </AdminPeopleCell>
+                    )}
+                  </Td>
+                  <Td>
+                    {pendingDelete ? (
                       <PendingText>{a.link || "—"} (supprimé en attente)</PendingText>
                     ) : (
                       <InputCounterWrap>
@@ -1094,7 +1287,7 @@ export const Admin = () => {
               );
             })}
             <tr>
-              <AddRowCell colSpan={5}>
+              <AddRowCell colSpan={6}>
                 <AddRowBtn
                   id="activities-add-row-btn"
                   type="button"
@@ -1110,11 +1303,13 @@ export const Admin = () => {
           </tbody>
         </Table>
       </ScrollTable>
+        </>
+      )}
 
-      <SectionSpacer />
-
+      {tab === "requests" && (
+        <>
       <SectionTitleRow>
-        <SectionTitle>Demandes d'ajout d'activité</SectionTitle>
+        <SectionTitle>Demandes d&apos;ajout d&apos;activité</SectionTitle>
       </SectionTitleRow>
       <p>Demandes soumises par les utilisateurs, en attente d'acceptation ou de suppression.</p>
       <ScrollTable>
@@ -1124,6 +1319,7 @@ export const Admin = () => {
               <Th>Demandeur</Th>
               <Th>Titre</Th>
               <Th>Description</Th>
+              <Th>Personnes</Th>
               <Th>Lien</Th>
               <Th>Date</Th>
               <Th>Action</Th>
@@ -1132,7 +1328,7 @@ export const Admin = () => {
           <tbody>
             {activityRequests.length === 0 ? (
               <tr>
-                <Td colSpan={6}>
+                <Td colSpan={7}>
                   <Muted>Aucune demande en attente.</Muted>
                 </Td>
               </tr>
@@ -1144,6 +1340,7 @@ export const Admin = () => {
                   </Td>
                   <Td>{r.title}</Td>
                   <Td>{r.description}</Td>
+                  <Td>{formatActivityPeopleLabel(r.minPeople, r.maxPeople) ?? "—"}</Td>
                   <Td>
                     {r.link ? (
                       <a href={r.link} target="_blank" rel="noopener noreferrer">
@@ -1178,6 +1375,8 @@ export const Admin = () => {
           </tbody>
         </Table>
       </ScrollTable>
+        </>
+      )}
     </Wrap>
   );
 };

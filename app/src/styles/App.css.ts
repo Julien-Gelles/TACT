@@ -42,8 +42,11 @@ body {
 
 #root {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 1rem;
   box-sizing: border-box;
+  overflow-x: hidden;
 }
 
 *::-webkit-scrollbar {

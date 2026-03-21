@@ -119,12 +119,34 @@ const CancelBtn = styled.button`
   background: transparent;
 `;
 
+const CheckRow = styled.label`
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.88rem;
+  color: rgba(255, 255, 255, 0.88);
+  cursor: pointer;
+`;
+
+const PeopleRow = styled.div`
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+`;
+
+const SmallNumInput = styled(Input)`
+  width: 5rem;
+`;
+
 const MAX_ACTIVITY_IMAGE_BYTES = 2 * 1024 * 1024;
 const ALLOWED_ACTIVITY_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/gif", "image/webp"]);
 const MAX_ACTIVITY_REQUESTS = 5;
 const TITLE_MAX = 50;
 const DESCRIPTION_MAX = 300;
 const LINK_MAX = 100;
+const PEOPLE_MIN = 1;
+const PEOPLE_MAX = 500;
 
 export const ActivityRequest = () => {
   const navigate = useNavigate();
@@ -132,12 +154,29 @@ export const ActivityRequest = () => {
   const [description, setDescription] = useState("");
   const [link, setLink] = useState("");
   const [image, setImage] = useState("");
+  /** null = non renseigné (serveur appliquera 1, non affiché sur les cartes). */
+  const [minPeople, setMinPeople] = useState<number | null>(null);
+  const [useRange, setUseRange] = useState(false);
+  const [maxPeople, setMaxPeople] = useState(8);
   const [requestCount, setRequestCount] = useState(0);
   const [saving, setSaving] = useState(false);
+
+  const minFilled = minPeople !== null;
+  const minOk =
+    !minFilled || (Number.isInteger(minPeople) && minPeople >= PEOPLE_MIN && minPeople <= PEOPLE_MAX);
+  const maxOk =
+    !useRange ||
+    (minFilled &&
+      Number.isInteger(maxPeople) &&
+      minPeople != null &&
+      maxPeople >= minPeople &&
+      maxPeople <= PEOPLE_MAX);
+  const peopleOk = minOk && maxOk && (!useRange || minFilled);
 
   const canSubmit =
     title.trim().length > 0 &&
     description.trim().length > 0 &&
+    peopleOk &&
     !saving &&
     requestCount < MAX_ACTIVITY_REQUESTS;
 
@@ -165,6 +204,8 @@ export const ActivityRequest = () => {
         description: description.trim(),
         link: link.trim(),
         image,
+        minPeople: minPeople ?? 1,
+        maxPeople: useRange ? maxPeople : null,
       });
       toast.success("Demande envoyée. Elle est en attente de vérification.");
       window.dispatchEvent(new Event("activity-requests:updated"));
@@ -240,6 +281,58 @@ export const ActivityRequest = () => {
               <TextareaCharsLeft>{DESCRIPTION_MAX - description.length}</TextareaCharsLeft>
             )}
           </TextAreaCounterWrap>
+        </Label>
+        <Label>
+          Nombre de personnes (optionnel)
+          <PeopleRow>
+            <SmallNumInput
+              type="number"
+              min={PEOPLE_MIN}
+              max={PEOPLE_MAX}
+              value={minPeople === null ? "" : minPeople}
+              onChange={(e) => {
+                const raw = e.target.value;
+                if (raw === "") setMinPeople(null);
+                else {
+                  const n = parseInt(raw, 10);
+                  setMinPeople(Number.isNaN(n) ? null : n);
+                }
+              }}
+              placeholder="ex. 4"
+              aria-label="Effectif minimum ou nombre de personnes"
+            />
+            <CheckRow>
+              <input
+                type="checkbox"
+                checked={useRange}
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setUseRange(on);
+                  if (on) {
+                    const nextMin = minPeople ?? 1;
+                    setMinPeople(nextMin);
+                    setMaxPeople((m) => (m <= nextMin ? nextMin + 1 : m));
+                  }
+                }}
+              />
+              <span>Fourchette (min. – max.)</span>
+            </CheckRow>
+            {useRange && (
+              <>
+                <span style={{ fontSize: "0.85rem", color: "rgba(255,255,255,0.7)" }}>à</span>
+                <SmallNumInput
+                  type="number"
+                  min={PEOPLE_MIN}
+                  max={PEOPLE_MAX}
+                  value={maxPeople}
+                  onChange={(e) =>
+                    setMaxPeople(parseInt(e.target.value, 10) || (minPeople ?? 1) + 1)
+                  }
+                  aria-label="Effectif maximum"
+                />
+              </>
+            )}
+          </PeopleRow>
         </Label>
         <Label>
           Image (optionnelle)

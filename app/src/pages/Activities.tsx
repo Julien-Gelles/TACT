@@ -13,13 +13,34 @@ import {
   type ActivityVoters,
   type ActivityRequest,
 } from "../api";
+import { VotersCollapse } from "../components/VotersCollapse";
+import { formatActivityPeopleLabel } from "../utils/activityPeople";
 
 const MAX_ACTIVITY_REQUESTS = 5;
 
+/** Largeur fixe des cartes (px) : pas de `1fr` pour que le contenu ne dilate pas les colonnes. */
+const CARD_WIDTH_PX = 320;
+
+/** Contient titre + grille : borne la largeur pour éviter tout débordement horizontal. */
+const PageShell = styled.div`
+  min-width: 0;
+  max-width: 100%;
+  width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+`;
+
 const Grid = styled.div`
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, ${CARD_WIDTH_PX}px), ${CARD_WIDTH_PX}px)
+  );
   gap: 1.5rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  justify-content: start;
 `;
 const Card = styled.article`
   border: 1px solid #444;
@@ -28,6 +49,10 @@ const Card = styled.article`
   background: #1a1a1a;
   display: flex;
   flex-direction: column;
+  min-width: 0;
+  width: 100%;
+  max-width: ${CARD_WIDTH_PX}px;
+  box-sizing: border-box;
 `;
 const RequestPlaceholderCard = styled.button`
   border: 1px dashed rgba(150, 150, 150, 0.45);
@@ -96,57 +121,68 @@ const CardBody = styled.div`
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
+  gap: 0;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+`;
+/** Titre + description + votants regroupés en haut ; les boutons restent en bas (margin-top: auto). */
+const CardMainBlock = styled.div`
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: hidden;
 `;
 const CardHeader = styled.div`
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 0.75rem;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
 `;
 const CardTitle = styled.h3`
   margin: 0;
   font-size: 1.1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+`;
+const TitleRow = styled.div`
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.6rem;
+  flex: 1;
+  min-width: 0;
+`;
+const PeopleHint = styled.span`
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
 `;
 const CardDesc = styled.p`
   margin: 0;
   font-size: 0.9rem;
   color: rgba(255, 255, 255, 0.8);
-  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 `;
 const CardLink = styled.a`
   font-size: 0.9rem;
   white-space: nowrap;
-`;
-const VotersDetails = styled.details`
-  margin-top: 0.35rem;
-  border: 1px solid #3f3f3f;
-  border-radius: 8px;
-  padding: 0.4rem 0.55rem;
-  background: rgba(255, 255, 255, 0.03);
-`;
-const VotersSummary = styled.summary`
-  cursor: pointer;
-  font-size: 0.83rem;
-  color: rgba(255, 255, 255, 0.9);
-  font-weight: 600;
-`;
-const VotersList = styled.ul`
-  margin: 0.45rem 0 0;
-  padding-left: 1rem;
-  display: grid;
-  gap: 0.2rem;
-`;
-const VoterItem = styled.li`
-  font-size: 0.82rem;
-  color: rgba(255, 255, 255, 0.82);
 `;
 const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   margin-top: auto;
-  padding-top: 2rem;
+  padding-top: 0.5rem;
   justify-content: flex-end;
 `;
 const Btn = styled.button<{
@@ -336,13 +372,15 @@ export const Activities = () => {
   if (error && !activities.length) return <p>{error}</p>;
 
   return (
-    <>
+    <PageShell>
       <h1>Voter pour les activités</h1>
       <p>
         1er vote = <strong>primaire</strong> (2 pts), puis jusqu’à 3 votes <strong>secondaires</strong> (1 pt).
       </p>
       <Grid>
-        {activities.map((a) => (
+        {activities.map((a) => {
+          const peopleLabel = formatActivityPeopleLabel(a.minPeople, a.maxPeople);
+          return (
           <Card key={a.id}>
             <CardImageWrap>
               <CardImage $src={a.image || undefined} />
@@ -350,32 +388,25 @@ export const Activities = () => {
               {secondaryIds.includes(a.id) && <VoteBadge $secondary>✓ Secondaire</VoteBadge>}
             </CardImageWrap>
             <CardBody>
-              <CardHeader>
-                <CardTitle>{a.title}</CardTitle>
-                {a.link && (
-                  <CardLink href={a.link} target="_blank" rel="noopener noreferrer">
-                    Lien
-                  </CardLink>
-                )}
-              </CardHeader>
-              <CardDesc>{a.description}</CardDesc>
-              {((votersByActivity[a.id]?.primary.length ?? 0) +
-                (votersByActivity[a.id]?.secondary.length ?? 0)) >
-                0 && (
-                <VotersDetails>
-                  <VotersSummary>
-                    Votants ({(votersByActivity[a.id]?.primary.length ?? 0) + (votersByActivity[a.id]?.secondary.length ?? 0)})
-                  </VotersSummary>
-                  <VotersList>
-                    {(votersByActivity[a.id]?.primary ?? []).map((name) => (
-                      <VoterItem key={`p-${a.id}-${name}`}>★ {name}</VoterItem>
-                    ))}
-                    {(votersByActivity[a.id]?.secondary ?? []).map((name) => (
-                      <VoterItem key={`s-${a.id}-${name}`}>✓ {name}</VoterItem>
-                    ))}
-                  </VotersList>
-                </VotersDetails>
-              )}
+              <CardMainBlock>
+                <CardHeader>
+                  <TitleRow>
+                    <CardTitle>{a.title}</CardTitle>
+                    {peopleLabel && <PeopleHint>{peopleLabel}</PeopleHint>}
+                  </TitleRow>
+                  {a.link && (
+                    <CardLink href={a.link} target="_blank" rel="noopener noreferrer">
+                      Lien
+                    </CardLink>
+                  )}
+                </CardHeader>
+                <CardDesc>{a.description}</CardDesc>
+                <VotersCollapse
+                  primaryNames={votersByActivity[a.id]?.primary ?? []}
+                  secondaryNames={votersByActivity[a.id]?.secondary ?? []}
+                  reactKeyPrefix={a.id}
+                />
+              </CardMainBlock>
               <Actions>
                 {primaryId === a.id && (
                   <>
@@ -404,23 +435,31 @@ export const Activities = () => {
               </Actions>
             </CardBody>
           </Card>
-        ))}
-        {myRequests.map((r) => (
+          );
+        })}
+        {myRequests.map((r) => {
+          const peopleLabel = formatActivityPeopleLabel(r.minPeople, r.maxPeople);
+          return (
           <PendingRequestCard key={`request-${r.id}`}>
             <CardImageWrap>
               <CardImage $src={r.image || undefined} />
               <PendingBadge>En attente de vérification</PendingBadge>
             </CardImageWrap>
             <CardBody>
-              <CardHeader>
-                <CardTitle>{r.title}</CardTitle>
-              </CardHeader>
-              <CardDesc>{r.description || "—"}</CardDesc>
-              {r.link && (
-                <CardLink href={r.link} target="_blank" rel="noopener noreferrer">
-                  Lien
-                </CardLink>
-              )}
+              <CardMainBlock>
+                <CardHeader>
+                  <TitleRow>
+                    <CardTitle>{r.title}</CardTitle>
+                    {peopleLabel && <PeopleHint>{peopleLabel}</PeopleHint>}
+                  </TitleRow>
+                </CardHeader>
+                <CardDesc>{r.description || "—"}</CardDesc>
+                {r.link && (
+                  <CardLink href={r.link} target="_blank" rel="noopener noreferrer">
+                    Lien
+                  </CardLink>
+                )}
+              </CardMainBlock>
               <Actions>
                 <Btn type="button" $dangerSolid onClick={() => void deleteRequest(r.id)} disabled={saving}>
                   Supprimer la demande
@@ -428,7 +467,8 @@ export const Activities = () => {
               </Actions>
             </CardBody>
           </PendingRequestCard>
-        ))}
+          );
+        })}
         {myRequests.length < MAX_ACTIVITY_REQUESTS && (
           <RequestPlaceholderCard type="button" onClick={() => navigate("/activites/demande")}>
             <Plus>+</Plus>
@@ -437,6 +477,6 @@ export const Activities = () => {
           </RequestPlaceholderCard>
         )}
       </Grid>
-    </>
+    </PageShell>
   );
 };

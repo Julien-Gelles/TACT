@@ -84,6 +84,14 @@ async function initDb() {
     ALTER TABLE activity_requests
     ADD COLUMN IF NOT EXISTS image TEXT NOT NULL DEFAULT '';
   `);
+  await pool.query(`
+    ALTER TABLE activity_requests
+    ADD COLUMN IF NOT EXISTS min_people INTEGER NOT NULL DEFAULT 1;
+  `);
+  await pool.query(`
+    ALTER TABLE activity_requests
+    ADD COLUMN IF NOT EXISTS max_people INTEGER;
+  `);
 
   await pool.query(`
     CREATE TABLE IF NOT EXISTS sessions (
@@ -498,7 +506,7 @@ app.get("/api/activities/voters", authMiddleware, async (_req, res) => {
 app.get("/api/activity-requests/me", authMiddleware, async (req, res) => {
   try {
     const r = await pool.query(
-      `SELECT id, title, description, image, link, created_at
+      `SELECT id, title, description, image, link, min_people, max_people, created_at
        FROM activity_requests
        WHERE user_id = $1
        ORDER BY created_at ASC, id ASC`,
@@ -511,6 +519,8 @@ app.get("/api/activity-requests/me", authMiddleware, async (req, res) => {
         description: x.description,
         image: x.image,
         link: x.link,
+        minPeople: x.min_people,
+        maxPeople: x.max_people,
         createdAt: x.created_at,
       })),
     });
@@ -533,10 +543,18 @@ app.post("/api/activity-requests", authMiddleware, async (req, res) => {
       return res.status(400).json({ error: "Limite atteinte : 5 demandes en attente maximum." });
     }
     const ins = await pool.query(
-      `INSERT INTO activity_requests (user_id, title, description, image, link)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, title, description, image, link, created_at`,
-      [req.userId, parsed.payload.title, parsed.payload.description, parsed.payload.image, parsed.payload.link],
+      `INSERT INTO activity_requests (user_id, title, description, image, link, min_people, max_people)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, title, description, image, link, min_people, max_people, created_at`,
+      [
+        req.userId,
+        parsed.payload.title,
+        parsed.payload.description,
+        parsed.payload.image,
+        parsed.payload.link,
+        parsed.payload.minPeople,
+        parsed.payload.maxPeople,
+      ],
     );
     const row = ins.rows[0];
     return res.json({
@@ -547,6 +565,8 @@ app.post("/api/activity-requests", authMiddleware, async (req, res) => {
         description: row.description,
         image: row.image,
         link: row.link,
+        minPeople: row.min_people,
+        maxPeople: row.max_people,
         createdAt: row.created_at,
       },
     });
@@ -807,6 +827,8 @@ const MAX_ACTIVITY_IMAGE_BYTES = 2 * 1024 * 1024;
 const ACTIVITY_TITLE_MAX = 50;
 const ACTIVITY_DESCRIPTION_MAX = 300;
 const ACTIVITY_LINK_MAX = 100;
+const PEOPLE_MIN = 1;
+const PEOPLE_MAX = 500;
 const MAX_AVAILABILITY_DAYS = 60;
 
 function validateActivityImageField(image) {
@@ -833,6 +855,38 @@ function validateActivityImageField(image) {
   return { ok: true };
 }
 
+function parsePeoplePayload(body = {}) {
+  const minRaw = body.minPeople ?? body.min_people;
+  const maxRaw = body.maxPeople ?? body.max_people;
+  let minNum;
+  if (minRaw === undefined || minRaw === null || minRaw === "") {
+    minNum = 1;
+  } else {
+    minNum = typeof minRaw === "number" ? minRaw : parseInt(String(minRaw), 10);
+    if (!Number.isInteger(minNum) || minNum < PEOPLE_MIN || minNum > PEOPLE_MAX) {
+      return {
+        ok: false,
+        error: `Nombre de personnes : indiquez un entier entre ${PEOPLE_MIN} et ${PEOPLE_MAX}.`,
+      };
+    }
+  }
+  let maxPeople = null;
+  if (maxRaw !== undefined && maxRaw !== null && maxRaw !== "") {
+    const maxNum = typeof maxRaw === "number" ? maxRaw : parseInt(String(maxRaw), 10);
+    if (!Number.isInteger(maxNum) || maxNum < PEOPLE_MIN || maxNum > PEOPLE_MAX) {
+      return {
+        ok: false,
+        error: `Effectif max. : entier entre ${PEOPLE_MIN} et ${PEOPLE_MAX}.`,
+      };
+    }
+    if (maxNum < minNum) {
+      return { ok: false, error: "L’effectif maximum doit être supérieur ou égal au minimum." };
+    }
+    maxPeople = maxNum === minNum ? null : maxNum;
+  }
+  return { ok: true, minPeople: minNum, maxPeople };
+}
+
 function parseActivityRequestPayload(body = {}) {
   const title = typeof body.title === "string" ? body.title.trim() : "";
   const description = typeof body.description === "string" ? body.description.trim() : "";
@@ -854,7 +908,19 @@ function parseActivityRequestPayload(body = {}) {
   if (link && !/^https?:\/\//i.test(link)) {
     return { ok: false, error: "Le lien doit commencer par http:// ou https://." };
   }
-  return { ok: true, payload: { title, description, image, link } };
+  const people = parsePeoplePayload(body);
+  if (!people.ok) return people;
+  return {
+    ok: true,
+    payload: {
+      title,
+      description,
+      image,
+      link,
+      minPeople: people.minPeople,
+      maxPeople: people.maxPeople,
+    },
+  };
 }
 
 function makeRequestedActivityId() {
@@ -864,7 +930,7 @@ function makeRequestedActivityId() {
 app.get("/api/admin/activity-requests", authMiddleware, adminMiddleware, async (_req, res) => {
   try {
     const r = await pool.query(
-      `SELECT ar.id, ar.user_id, u.name AS user_name, ar.title, ar.description, ar.image, ar.link, ar.created_at
+      `SELECT ar.id, ar.user_id, u.name AS user_name, ar.title, ar.description, ar.image, ar.link, ar.min_people, ar.max_people, ar.created_at
        FROM activity_requests ar
        INNER JOIN users u ON u.id = ar.user_id
        ORDER BY ar.created_at ASC, ar.id ASC`,
@@ -878,6 +944,8 @@ app.get("/api/admin/activity-requests", authMiddleware, adminMiddleware, async (
         description: x.description,
         image: x.image,
         link: x.link,
+        minPeople: x.min_people,
+        maxPeople: x.max_people,
         createdAt: x.created_at,
       })),
     });
@@ -895,7 +963,7 @@ app.post("/api/admin/activity-requests/:requestId/accept", authMiddleware, admin
   try {
     await pool.query("BEGIN");
     const reqRes = await pool.query(
-      `SELECT id, title, description, image, link
+      `SELECT id, title, description, image, link, min_people, max_people
        FROM activity_requests
        WHERE id = $1
        FOR UPDATE`,
@@ -916,13 +984,16 @@ app.post("/api/admin/activity-requests/:requestId/accept", authMiddleware, admin
     while (activities.some((a) => a.id === activityId)) {
       activityId = makeRequestedActivityId();
     }
-    activities.push({
+    const act = {
       id: activityId,
       title: parsed.payload.title,
       description: parsed.payload.description,
       link: parsed.payload.link,
       image: parsed.payload.image,
-    });
+      minPeople: parsed.payload.minPeople,
+    };
+    if (parsed.payload.maxPeople != null) act.maxPeople = parsed.payload.maxPeople;
+    activities.push(act);
     await saveActivities(activities);
     await pool.query("DELETE FROM activity_requests WHERE id = $1", [requestId]);
     await pool.query("COMMIT");
@@ -978,7 +1049,27 @@ app.put("/api/admin/activities", authMiddleware, adminMiddleware, async (req, re
       const image = typeof item?.image === "string" ? item.image : "";
       const imgCheck = validateActivityImageField(image);
       if (!imgCheck.ok) return res.status(400).json({ error: imgCheck.error });
-      clean.push({
+      const minRaw = item?.minPeople;
+      const minNum =
+        minRaw === undefined || minRaw === null || minRaw === ""
+          ? 1
+          : Number(minRaw);
+      const maxRaw = item?.maxPeople;
+      const maxNum =
+        maxRaw === undefined || maxRaw === null || maxRaw === "" ? null : Number(maxRaw);
+      if (!Number.isInteger(minNum) || minNum < PEOPLE_MIN || minNum > PEOPLE_MAX) {
+        return res.status(400).json({
+          error: `Activité « ${id} » : effectif min. invalide (entier ${PEOPLE_MIN}–${PEOPLE_MAX}).`,
+        });
+      }
+      if (maxNum !== null) {
+        if (!Number.isInteger(maxNum) || maxNum < PEOPLE_MIN || maxNum > PEOPLE_MAX || maxNum < minNum) {
+          return res.status(400).json({
+            error: `Activité « ${id} » : effectif max. invalide ou inférieur au minimum.`,
+          });
+        }
+      }
+      const act = {
         id,
         title: typeof item?.title === "string" ? item.title.slice(0, ACTIVITY_TITLE_MAX) : "",
         description:
@@ -987,7 +1078,10 @@ app.put("/api/admin/activities", authMiddleware, adminMiddleware, async (req, re
             : "",
         image,
         link: typeof item?.link === "string" ? item.link.slice(0, ACTIVITY_LINK_MAX) : "",
-      });
+        minPeople: minNum,
+      };
+      if (maxNum !== null && maxNum !== minNum) act.maxPeople = maxNum;
+      clean.push(act);
     }
     await saveActivities(clean);
 
