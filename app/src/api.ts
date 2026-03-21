@@ -1,4 +1,11 @@
-const API_BASE = "/api";
+/** Sans VITE_API_URL (dev Vite), on garde /api pour le proxy local. */
+const API_BASE = (() => {
+  const base = import.meta.env.VITE_API_URL;
+  if (base && String(base).trim()) {
+    return `${String(base).replace(/\/$/, "")}/api`;
+  }
+  return "/api";
+})();
 
 const ADMIN_STORAGE_KEY = "tact_is_admin";
 

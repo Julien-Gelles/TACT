@@ -44,6 +44,8 @@ services:
     build:
       context: ./app
       dockerfile: Dockerfile
+      args:
+        VITE_API_URL: ${VITE_API_URL:-https://tact-api.nowapi.fr}
     networks:
       - web
     labels:
