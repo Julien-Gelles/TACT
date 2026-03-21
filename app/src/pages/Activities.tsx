@@ -5,10 +5,12 @@ import styled from "styled-components";
 import {
   deleteMyActivityRequest,
   getActivities,
+  getActivityVoters,
   getMyActivityRequests,
   getVotesMe,
   postVotes,
   type Activity,
+  type ActivityVoters,
   type ActivityRequest,
 } from "../api";
 
@@ -116,6 +118,29 @@ const CardLink = styled.a`
   font-size: 0.9rem;
   white-space: nowrap;
 `;
+const VotersDetails = styled.details`
+  margin-top: 0.35rem;
+  border: 1px solid #3f3f3f;
+  border-radius: 8px;
+  padding: 0.4rem 0.55rem;
+  background: rgba(255, 255, 255, 0.03);
+`;
+const VotersSummary = styled.summary`
+  cursor: pointer;
+  font-size: 0.83rem;
+  color: rgba(255, 255, 255, 0.9);
+  font-weight: 600;
+`;
+const VotersList = styled.ul`
+  margin: 0.45rem 0 0;
+  padding-left: 1rem;
+  display: grid;
+  gap: 0.2rem;
+`;
+const VoterItem = styled.li`
+  font-size: 0.82rem;
+  color: rgba(255, 255, 255, 0.82);
+`;
 const Actions = styled.div`
   display: flex;
   flex-wrap: wrap;
@@ -149,6 +174,7 @@ export const Activities = () => {
   const navigate = useNavigate();
   const [activities, setActivities] = useState<Activity[]>([]);
   const [myRequests, setMyRequests] = useState<ActivityRequest[]>([]);
+  const [votersByActivity, setVotersByActivity] = useState<Record<string, ActivityVoters>>({});
   const [primaryId, setPrimaryId] = useState<string | null>(null);
   const [secondaryIds, setSecondaryIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -165,11 +191,13 @@ export const Activities = () => {
           getVotesMe(),
           getMyActivityRequests(),
         ]);
+        const voters = await getActivityVoters().catch(() => ({ byActivity: {} as Record<string, ActivityVoters> }));
         if (!cancelled) {
           setActivities(list);
           setPrimaryId(votes.primaryActivityId ?? null);
           setSecondaryIds(votes.secondaryActivityIds ?? []);
           setMyRequests(requests.requests);
+          setVotersByActivity(voters.byActivity ?? {});
         }
       } catch (e) {
         if (!cancelled) {
@@ -186,12 +214,13 @@ export const Activities = () => {
 
   useEffect(() => {
     const handler = () => {
-      void Promise.all([getVotesMe(), getMyActivityRequests(), getActivities()])
-        .then(([votes, requests, list]) => {
+      void Promise.all([getVotesMe(), getMyActivityRequests(), getActivities(), getActivityVoters()])
+        .then(([votes, requests, list, voters]) => {
           setPrimaryId(votes.primaryActivityId ?? null);
           setSecondaryIds(votes.secondaryActivityIds ?? []);
           setMyRequests(requests.requests);
           setActivities(list);
+          setVotersByActivity(voters.byActivity ?? {});
         })
         .catch(() => {
           // Keep current state on transient refresh errors.
@@ -330,6 +359,23 @@ export const Activities = () => {
                 )}
               </CardHeader>
               <CardDesc>{a.description}</CardDesc>
+              {((votersByActivity[a.id]?.primary.length ?? 0) +
+                (votersByActivity[a.id]?.secondary.length ?? 0)) >
+                0 && (
+                <VotersDetails>
+                  <VotersSummary>
+                    Votants ({(votersByActivity[a.id]?.primary.length ?? 0) + (votersByActivity[a.id]?.secondary.length ?? 0)})
+                  </VotersSummary>
+                  <VotersList>
+                    {(votersByActivity[a.id]?.primary ?? []).map((name) => (
+                      <VoterItem key={`p-${a.id}-${name}`}>★ {name}</VoterItem>
+                    ))}
+                    {(votersByActivity[a.id]?.secondary ?? []).map((name) => (
+                      <VoterItem key={`s-${a.id}-${name}`}>✓ {name}</VoterItem>
+                    ))}
+                  </VotersList>
+                </VotersDetails>
+              )}
               <Actions>
                 {primaryId === a.id && (
                   <>

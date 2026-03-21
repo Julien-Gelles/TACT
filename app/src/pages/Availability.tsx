@@ -237,11 +237,28 @@ const GlobalDateTitle = styled.h3`
 
 const GlobalFiltersRow = styled.div`
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 0.6rem;
   margin: 0 0 0.85rem;
   overflow: visible;
+`;
+
+const GlobalFiltersLeft = styled.div`
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: flex-start;
+`;
+
+const GlobalFiltersRight = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin-left: auto;
 `;
 
 const FilterDropdown = styled.details`
@@ -250,7 +267,7 @@ const FilterDropdown = styled.details`
   border: 1px solid #444;
   border-radius: 8px;
   background: #1a1a1a;
-  min-width: 14rem;
+  min-width: 9rem;
   z-index: 5;
 `;
 
@@ -321,9 +338,21 @@ const CalWrap = styled.div`
 const CalNav = styled.div`
   display: flex;
   align-items: center;
-  gap: 0.35rem;
+  justify-content: space-between;
+  gap: 0.75rem;
   margin-bottom: 0.5rem;
   flex-shrink: 0;
+  flex-wrap: wrap;
+`;
+
+const CalNavCentered = styled(CalNav)`
+  justify-content: center;
+`;
+
+const CalNavCenterGroup = styled.div`
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
 `;
 
 const CalNavArrow = styled.button`
@@ -343,7 +372,7 @@ const CalNavArrow = styled.button`
 `;
 
 const CalTitle = styled.div`
-  flex: 1;
+  min-width: 10.5rem;
   text-align: center;
   font-size: 1rem;
   font-weight: 600;
@@ -482,7 +511,6 @@ const StatusTagsRow = styled.div`
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 0.75rem;
 `;
 
 const StatusTag = styled.span<{ $bg?: string; $outline?: boolean }>`
@@ -496,12 +524,6 @@ const StatusTag = styled.span<{ $bg?: string; $outline?: boolean }>`
   background: ${({ $bg }) => $bg ?? "rgba(255, 255, 255, 0.08)"};
   box-shadow: ${({ $outline }) =>
     $outline ? "inset 0 0 0 1px rgba(255, 255, 255, 0.35)" : "none"};
-`;
-
-const SelectedHint = styled.p`
-  margin: 0.75rem 0 0;
-  font-size: 0.88rem;
-  color: rgba(255, 255, 255, 0.55);
 `;
 
 const SaveBtn = styled.button`
@@ -543,9 +565,25 @@ const CancelBtn = styled.button`
 
 const SaveActionsRow = styled.div`
   display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+`;
+
+const SaveActionsTopRow = styled.div`
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+`;
+
+const SaveButtonsGroup = styled.div`
+  display: flex;
   align-items: center;
   justify-content: flex-end;
+  flex-wrap: wrap;
   gap: 0.6rem;
+  margin-left: auto;
 `;
 
 const SLOTS: { key: SlotKey; label: string }[] = [
@@ -938,18 +976,30 @@ export const Availability = () => {
               </HelpRow>
               <Form onSubmit={handleSubmit}>
                 <SaveActionsRow>
-                  <CancelBtn
-                    type="button"
-                    onClick={cancelAvailabilityChanges}
-                    disabled={saving || !hasChanges}
-                  >
-                    Annuler les changements
-                  </CancelBtn>
-                  <SaveBtn type="submit" disabled={saving || !hasChanges}>
-                    {saving
-                      ? "Enregistrement…"
-                      : "Enregistrer les disponibilités"}
-                  </SaveBtn>
+                  <SaveActionsTopRow>
+                    <StatusTagsRow>
+                      <StatusTag $bg="rgba(74, 132, 255, 0.95)">Dispo</StatusTag>
+                      <StatusTag $bg="rgba(244, 88, 88, 0.95)">Pas dispo</StatusTag>
+                      <StatusTag $bg="rgba(39, 199, 125, 0.95)">Préféré</StatusTag>
+                      {selectedYmd && (
+                        <StatusTag $outline>Jour: {selectedYmd}</StatusTag>
+                      )}
+                    </StatusTagsRow>
+                  </SaveActionsTopRow>
+                  <SaveButtonsGroup>
+                    <CancelBtn
+                      type="button"
+                      onClick={cancelAvailabilityChanges}
+                      disabled={saving || !hasChanges}
+                    >
+                      Annuler les changements
+                    </CancelBtn>
+                    <SaveBtn type="submit" disabled={saving || !hasChanges}>
+                      {saving
+                        ? "Enregistrement…"
+                        : "Enregistrer les disponibilités"}
+                    </SaveBtn>
+                  </SaveButtonsGroup>
                 </SaveActionsRow>
                 {dayCount >= AVAILABILITY_COUNT_HINT_THRESHOLD && (
                   <DayCountHint $limit={dayCount >= MAX_AVAILABILITY_DAYS}>
@@ -960,23 +1010,25 @@ export const Availability = () => {
                 <Fieldset>
                   <Legend>Calendrier</Legend>
                   <CalWrap>
-                    <CalNav>
-                      <CalNavArrow
-                        type="button"
-                        onClick={goPrevMonth}
-                        aria-label="Mois précédent"
-                      >
-                        ‹
-                      </CalNavArrow>
-                      <CalTitle>{monthTitle}</CalTitle>
-                      <CalNavArrow
-                        type="button"
-                        onClick={goNextMonth}
-                        aria-label="Mois suivant"
-                      >
-                        ›
-                      </CalNavArrow>
-                    </CalNav>
+                    <CalNavCentered>
+                      <CalNavCenterGroup>
+                        <CalNavArrow
+                          type="button"
+                          onClick={goPrevMonth}
+                          aria-label="Mois précédent"
+                        >
+                          ‹
+                        </CalNavArrow>
+                        <CalTitle>{monthTitle}</CalTitle>
+                        <CalNavArrow
+                          type="button"
+                          onClick={goNextMonth}
+                          aria-label="Mois suivant"
+                        >
+                          ›
+                        </CalNavArrow>
+                      </CalNavCenterGroup>
+                    </CalNavCentered>
                     <WeekdayRow>
                       {WEEKDAY_SHORT_FR.map((w) => (
                         <div key={w}>{w}</div>
@@ -1045,21 +1097,6 @@ export const Availability = () => {
                       })}
                     </DaysGrid>
                   </CalWrap>
-                  <StatusTagsRow>
-                    <StatusTag $bg="rgba(74, 132, 255, 0.95)">Dispo</StatusTag>
-                    <StatusTag $bg="rgba(39, 199, 125, 0.95)">
-                      Préféré
-                    </StatusTag>
-                    <StatusTag $bg="rgba(244, 88, 88, 0.95)">
-                      Pas dispo
-                    </StatusTag>
-                    <StatusTag $outline>Sans info</StatusTag>
-                  </StatusTagsRow>
-                  {selectedYmd && (
-                    <SelectedHint>
-                      Jour sélectionné : <strong>{selectedYmd}</strong>.
-                    </SelectedHint>
-                  )}
                 </Fieldset>
 
                 {message && <Message>{message}</Message>}
@@ -1085,88 +1122,102 @@ export const Availability = () => {
           ) : (
             <>
               <GlobalFiltersRow>
-                <FilterDropdown data-filter-dropdown="true">
-                  <FilterSummary>
-                    Activités{" "}
-                    {globalSelectedActivityIds.length > 0
-                      ? `(${globalSelectedActivityIds.length} sélection)`
-                      : "(toutes)"}
-                  </FilterSummary>
-                  <FilterList>
-                    {!globalActivityFilterReady ? (
-                      <GlobalMuted>
-                        Filtre activité indisponible sur ce compte.
-                      </GlobalMuted>
-                    ) : globalActivities.length === 0 ? (
-                      <GlobalMuted>Aucune activité.</GlobalMuted>
-                    ) : (
-                      globalActivities.map((a) => (
-                        <FilterOptionLabel key={`filter-activity-${a.id}`}>
+                <GlobalFiltersLeft>
+                  <StatusTagsRow>
+                    <StatusTag $bg="rgba(74, 132, 255, 0.95)">Dispo</StatusTag>
+                    <StatusTag $bg="rgba(244, 88, 88, 0.95)">Pas dispo</StatusTag>
+                    <StatusTag $bg="rgba(39, 199, 125, 0.95)">Préféré</StatusTag>
+                    {globalSelectedYmd && (
+                      <StatusTag $outline>Jour: {globalSelectedYmd}</StatusTag>
+                    )}
+                  </StatusTagsRow>
+                </GlobalFiltersLeft>
+                <GlobalFiltersRight>
+                  <FilterDropdown data-filter-dropdown="true">
+                    <FilterSummary>
+                      Activités{" "}
+                      {globalSelectedActivityIds.length > 0
+                        ? `(${globalSelectedActivityIds.length} sélection)`
+                        : "(toutes)"}
+                    </FilterSummary>
+                    <FilterList>
+                      {!globalActivityFilterReady ? (
+                        <GlobalMuted>
+                          Filtre activité indisponible sur ce compte.
+                        </GlobalMuted>
+                      ) : globalActivities.length === 0 ? (
+                        <GlobalMuted>Aucune activité.</GlobalMuted>
+                      ) : (
+                        globalActivities.map((a) => (
+                          <FilterOptionLabel key={`filter-activity-${a.id}`}>
+                            <input
+                              type="checkbox"
+                              checked={globalSelectedActivityIds.includes(a.id)}
+                              onChange={() => toggleGlobalActivity(a.id)}
+                            />
+                            <span>{a.title}</span>
+                          </FilterOptionLabel>
+                        ))
+                      )}
+                    </FilterList>
+                  </FilterDropdown>
+
+                  <FilterDropdown data-filter-dropdown="true">
+                    <FilterSummary>
+                      Personnes ({globalSelectedUserIds.length}/
+                      {globalUsers.length})
+                    </FilterSummary>
+                    <FilterList>
+                      {globalUsers.map((u) => (
+                        <FilterOptionLabel key={`filter-user-${u.id}`}>
                           <input
                             type="checkbox"
-                            checked={globalSelectedActivityIds.includes(a.id)}
-                            onChange={() => toggleGlobalActivity(a.id)}
+                            checked={globalSelectedUserIds.includes(u.id)}
+                            onChange={() => toggleGlobalUser(u.id)}
                           />
-                          <span>{a.title}</span>
+                          <span>{u.name}</span>
                         </FilterOptionLabel>
-                      ))
-                    )}
-                  </FilterList>
-                </FilterDropdown>
+                      ))}
+                    </FilterList>
+                  </FilterDropdown>
 
-                <FilterDropdown data-filter-dropdown="true">
-                  <FilterSummary>
-                    Personnes ({globalSelectedUserIds.length}/
-                    {globalUsers.length})
-                  </FilterSummary>
-                  <FilterList>
-                    {globalUsers.map((u) => (
-                      <FilterOptionLabel key={`filter-user-${u.id}`}>
-                        <input
-                          type="checkbox"
-                          checked={globalSelectedUserIds.includes(u.id)}
-                          onChange={() => toggleGlobalUser(u.id)}
-                        />
-                        <span>{u.name}</span>
-                      </FilterOptionLabel>
-                    ))}
-                  </FilterList>
-                </FilterDropdown>
-
-                <ToggleAllUsersBtn
-                  type="button"
-                  onClick={() =>
-                    setGlobalSelectedUserIds(
-                      allUsersSelected ? [] : globalUsers.map((u) => u.id),
-                    )
-                  }
-                >
-                  {allUsersSelected
-                    ? "Désélectionner tout le monde"
-                    : "Sélectionner tout le monde"}
-                </ToggleAllUsersBtn>
+                  <ToggleAllUsersBtn
+                    type="button"
+                    onClick={() =>
+                      setGlobalSelectedUserIds(
+                        allUsersSelected ? [] : globalUsers.map((u) => u.id),
+                      )
+                    }
+                  >
+                    {allUsersSelected
+                      ? "Désélectionner tout le monde"
+                      : "Sélectionner tout le monde"}
+                  </ToggleAllUsersBtn>
+                </GlobalFiltersRight>
               </GlobalFiltersRow>
 
               <Fieldset>
                 <Legend>Calendrier global</Legend>
                 <CalWrap>
-                  <CalNav>
-                    <CalNavArrow
-                      type="button"
-                      onClick={goPrevMonth}
-                      aria-label="Mois précédent"
-                    >
-                      ‹
-                    </CalNavArrow>
-                    <CalTitle>{monthTitle}</CalTitle>
-                    <CalNavArrow
-                      type="button"
-                      onClick={goNextMonth}
-                      aria-label="Mois suivant"
-                    >
-                      ›
-                    </CalNavArrow>
-                  </CalNav>
+                  <CalNavCentered>
+                    <CalNavCenterGroup>
+                      <CalNavArrow
+                        type="button"
+                        onClick={goPrevMonth}
+                        aria-label="Mois précédent"
+                      >
+                        ‹
+                      </CalNavArrow>
+                      <CalTitle>{monthTitle}</CalTitle>
+                      <CalNavArrow
+                        type="button"
+                        onClick={goNextMonth}
+                        aria-label="Mois suivant"
+                      >
+                        ›
+                      </CalNavArrow>
+                    </CalNavCenterGroup>
+                  </CalNavCentered>
                   <WeekdayRow>
                     {WEEKDAY_SHORT_FR.map((w) => (
                       <div key={`g-${w}`}>{w}</div>
@@ -1241,12 +1292,6 @@ export const Availability = () => {
                     })}
                   </DaysGrid>
                 </CalWrap>
-                <StatusTagsRow>
-                  <StatusTag $bg="rgba(74, 132, 255, 0.95)">Dispo</StatusTag>
-                  <StatusTag $bg="rgba(39, 199, 125, 0.95)">Préféré</StatusTag>
-                  <StatusTag $bg="rgba(244, 88, 88, 0.95)">Pas dispo</StatusTag>
-                  <StatusTag $outline>Sans info</StatusTag>
-                </StatusTagsRow>
               </Fieldset>
               {globalSelectedYmd && (
                 <>

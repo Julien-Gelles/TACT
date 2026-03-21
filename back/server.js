@@ -261,15 +261,7 @@ app.post("/api/auth", async (req, res) => {
       }
       shouldUpgradeLegacyPassword = !storedHash;
     } else {
-      if (password !== PASSWORD) {
-        return res.status(401).json({ error: "Mot de passe incorrect" });
-      }
-      const created = await pool.query(
-        "INSERT INTO users (name, password_hash, is_admin) VALUES ($1, $2, FALSE) RETURNING id",
-        [cleanName, hashPassword(password)],
-      );
-      userId = created.rows[0].id;
-      isAdmin = false;
+      return res.status(404).json({ error: "Compte introuvable. Créez un compte d’abord." });
     }
 
     if (shouldUpgradeLegacyPassword) {
@@ -470,6 +462,36 @@ app.get("/api/activities", async (_req, res) => {
     return res.json(activities);
   } catch (e) {
     return res.status(500).json({ error: String(e.message) });
+  }
+});
+
+app.get("/api/activities/voters", authMiddleware, async (_req, res) => {
+  try {
+    const votesRes = await pool.query(
+      `SELECT u.name, v.primary_activity_id, v.secondary_activity_ids
+       FROM votes v
+       INNER JOIN users u ON u.id = v.user_id
+       ORDER BY LOWER(u.name)`,
+    );
+    const byActivity = {};
+    for (const row of votesRes.rows) {
+      const voterName = String(row.name);
+      const primaryId = row.primary_activity_id ? String(row.primary_activity_id) : null;
+      const secondaryIds = Array.isArray(row.secondary_activity_ids) ? row.secondary_activity_ids : [];
+      if (primaryId) {
+        if (!byActivity[primaryId]) byActivity[primaryId] = { primary: [], secondary: [] };
+        byActivity[primaryId].primary.push(voterName);
+      }
+      for (const sid of secondaryIds) {
+        const activityId = String(sid);
+        if (!byActivity[activityId]) byActivity[activityId] = { primary: [], secondary: [] };
+        byActivity[activityId].secondary.push(voterName);
+      }
+    }
+    return res.json({ byActivity });
+  } catch (e) {
+    console.error("Error in GET /api/activities/voters", e);
+    return res.status(500).json({ error: "Erreur serveur" });
   }
 });
 

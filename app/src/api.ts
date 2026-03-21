@@ -43,6 +43,20 @@ export async function getActivities() {
   return res.json() as Promise<Activity[]>;
 }
 
+export type ActivityVoters = {
+  primary: string[];
+  secondary: string[];
+};
+
+export async function getActivityVoters() {
+  const res = await fetch(`${API_BASE}/activities/voters`, { headers: getAuthHeader() });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || "Erreur chargement votants");
+  }
+  return res.json() as Promise<{ byActivity: Record<string, ActivityVoters> }>;
+}
+
 export interface Activity {
   id: string;
   title: string;
